@@ -8,6 +8,7 @@ use Bale\Wara\Livewire\Pages\Guest\Template\Index as GuestTemplateIndex;
 use Bale\Wara\Livewire\Pages\Landlord\Analytics\Index as AnalyticsIndex;
 use Bale\Wara\Livewire\Pages\Landlord\Client\Form as ClientForm;
 use Bale\Wara\Livewire\Pages\Landlord\Client\Index as ClientIndex;
+use Bale\Wara\Livewire\Pages\Landlord\Contact\Index as ContactIndex;
 use Bale\Wara\Livewire\Pages\Landlord\Device\Form;
 use Bale\Wara\Livewire\Pages\Landlord\Device\Index;
 use Bale\Wara\Livewire\Pages\Landlord\Docs\Index as DocsIndex;
@@ -59,6 +60,13 @@ Route::middleware(['web', 'auth'])->prefix('wara')->name('wara.')->group(functio
     Route::get('/device/{session}/edit', Form::class)
         ->name('device.edit')
         ->middleware('can:wara.device.update');
+
+    // Address book per device. Meminjam `wara.device.read`: isinya hanya
+    // nama dan nomor yang sudah terlihat oleh siapa pun yang boleh membuka
+    // katalog device.
+    Route::get('/contact', ContactIndex::class)
+        ->name('contact.index')
+        ->middleware('can:wara.device.read');
 
     // 🔴 `can:wara.log.read` SENGAJA dipinjam untuk Analitik, bukan permission
     // baru seperti `wara.analytics.read`. Permission baru berarti satu baris

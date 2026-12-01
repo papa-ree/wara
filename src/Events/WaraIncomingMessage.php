@@ -59,6 +59,8 @@ final class WaraIncomingMessage
         public readonly ?string $repliedToId = null,
         /** Teks kutipan menurut gateway, sudah dipotong pengirim. */
         public readonly ?string $quotedBody = null,
+        /** Client Wara yang berhak menerima pesan ini lewat routing device. */
+        public readonly array $clientIds = [],
     ) {}
 
     /**

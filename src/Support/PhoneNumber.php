@@ -6,7 +6,7 @@ namespace Bale\Wara\Support;
  * Normalisasi nomor telepon ke format internasional.
  *
  * Penambahan suffix JID milik adapter gateway, BUKAN urusan ini (PRD §11.1).
- * Konsumen selalu berhadapan dengan format `62812...`.
+ * Konsumen menerima format `62812...`, kecuali JID grup yang dilewatkan apa adanya.
  */
 class PhoneNumber
 {
@@ -18,6 +18,11 @@ class PhoneNumber
      */
     public function toInternational(string $phone): string
     {
+        // JID grup bukan nomor telepon, digitnya tidak boleh dibentuk ulang.
+        if (str_contains($phone, '@')) {
+            return $phone;
+        }
+
         $digits = preg_replace('/\D+/', '', $phone) ?? '';
 
         if ($digits === '') {

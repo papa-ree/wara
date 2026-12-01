@@ -4,6 +4,7 @@ namespace Bale\Wara\Contracts;
 
 use Bale\Wara\Data\ChatMessage;
 use Bale\Wara\Data\ChatSummary;
+use Bale\Wara\Data\ContactSummary;
 use Bale\Wara\Data\DeviceInfo;
 use Bale\Wara\Data\DeviceList;
 use Bale\Wara\Data\DeviceStatus;
@@ -136,6 +137,15 @@ interface WaraGateway
     public function chats(string $deviceId, int $limit = 100, int $offset = 0): Collection;
 
     /**
+     * Daftar kontak tersimpan di address book device.
+     *
+     * @return Collection<int, ContactSummary>
+     *
+     * @throws GatewayException
+     */
+    public function contacts(string $deviceId): Collection;
+
+    /**
      * Pesan tersimpan pada satu percakapan, terbaru lebih dulu.
      *
      * `$since` membatasi umur pesan; NULL berarti semua yang ada di gateway.
@@ -151,6 +161,24 @@ interface WaraGateway
         int $limit = 100,
         int $offset = 0,
     ): Collection;
+
+    /**
+     * Apakah nomor ini punya akun WhatsApp, menurut device pengirim.
+     *
+     * @param  string  $phone  Nomor format internasional, mis. `62812...`.
+     *
+     * @throws DeviceNotFoundException
+     * @throws GatewayException
+     */
+    public function isOnWhatsApp(string $deviceId, string $phone): bool;
+
+    /**
+     * Nama grup dari gateway, NULL bila tidak tersedia.
+     *
+     * @throws DeviceNotFoundException
+     * @throws GatewayException
+     */
+    public function groupInfo(string $deviceId, string $groupId): ?string;
 
     /**
      * Apakah nilai ini adalah JID akun device, bukan nama device.

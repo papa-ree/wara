@@ -2,11 +2,15 @@
 
 use Bale\Wara\Data\ChatMessage;
 use Bale\Wara\Data\ChatSummary;
+use Bale\Wara\Data\ContactSummary;
 use Bale\Wara\Exceptions\GatewayException;
 use Bale\Wara\Gateways\GowaGateway;
+use Bale\Wara\Models\WaraContact;
+use Bale\Wara\WaraManager;
 use Bale\Wara\WaraServiceProvider;
-use Tests\Concerns\RefreshTestDatabaseSafely;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Tests\Concerns\RefreshTestDatabaseSafely;
 
 uses(RefreshTestDatabaseSafely::class);
 
@@ -15,6 +19,7 @@ beforeEach(function () {
 
     config()->set('wara.endpoint', 'http://gateway.test');
     config()->set('wara.api_key', 'user:pass');
+    config()->set('wara.index_key', 'kunci-index-test-wara');
 
     Http::preventStrayRequests();
 });
@@ -51,6 +56,77 @@ it('memetakan daftar chat dan menolak chat yang bukan nomor telepon', function (
     Http::assertSent(fn ($request) => str_contains($request->url(), '/chats')
         && $request->hasHeader('X-Device-Id', 'dev-a')
         && $request['limit'] === 100);
+});
+
+it('memetakan daftar kontak tersimpan dan melewati JID non-nomor', function () {
+    Http::fake(['gateway.test/user/my/contacts*' => Http::response([
+        'results' => ['data' => [
+            ['jid' => '628123456789@s.whatsapp.net', 'name' => 'Budi Santoso'],
+            ['jid' => '628123456789:12@s.whatsapp.net', 'name' => 'Budi (device)'],
+            ['jid' => '251556368777322@lid', 'name' => 'Tanpa nomor'],
+        ]],
+    ], 200)]);
+
+    $contacts = gateway()->contacts('dev-a');
+
+    expect($contacts)->toHaveCount(3)
+        ->and($contacts[0])->toBeInstanceOf(ContactSummary::class)
+        ->and($contacts[0]->phone)->toBe('628123456789')
+        ->and($contacts[0]->name)->toBe('Budi Santoso')
+        ->and($contacts[2]->phone)->toBeNull();
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/user/my/contacts')
+        && $request->hasHeader('X-Device-Id', 'dev-a'));
+});
+
+it('menyimpan kontak gateway per device dan membaca simpanannya', function () {
+    Http::fake(['gateway.test/user/my/contacts*' => Http::response([
+        'results' => ['data' => [
+            ['jid' => '628123456789@s.whatsapp.net', 'name' => 'Budi Santoso'],
+            ['jid' => '628123456789:12@s.whatsapp.net', 'name' => 'Budi (device)'],
+            ['jid' => '628999888777@s.whatsapp.net', 'name' => 'Siti'],
+        ]],
+    ], 200)]);
+
+    app(WaraManager::class)->syncContacts('dev-a');
+
+    $hash = WaraContact::index('628123456789');
+    $contact = WaraContact::query()->where('device_id', 'dev-a')->where('phone_hash', $hash)->sole();
+    $raw = DB::table('wara_contacts')->where('id', $contact->getKey())->sole();
+
+    expect(WaraContact::query()->where('device_id', 'dev-a')->count())->toBe(2)
+        ->and($contact->phone)->toBe('628123456789')
+        ->and($contact->name)->toBe('Budi Santoso')
+        ->and($raw->phone)->not->toBe('628123456789')
+        ->and($raw->phone_hash)->toBe($hash)
+        ->and(app(WaraManager::class)->contacts('dev-b'))->toBeEmpty();
+
+    app(WaraManager::class)->syncContacts('dev-a');
+
+    expect(WaraContact::query()->where('device_id', 'dev-a')->count())->toBe(2);
+});
+
+it('mencari kontak dengan nomor persis dan menolak potongan nomor', function () {
+    WaraContact::query()->create(['device_id' => 'dev-a', 'phone' => '628123456789', 'name' => 'Budi Santoso']);
+    WaraContact::query()->create(['device_id' => 'dev-a', 'phone' => '628999888777', 'name' => 'Siti']);
+
+    $exact = WaraContact::query();
+    WaraContact::searchForTable($exact, '628123456789', ['name']);
+    expect($exact->pluck('name')->all())->toBe(['Budi Santoso']);
+
+    // Format lokal dinormalisasi dulu, jadi tetap cocok dengan yang tersimpan.
+    $local = WaraContact::query();
+    WaraContact::searchForTable($local, '08123456789', ['name']);
+    expect($local->pluck('name')->all())->toBe(['Budi Santoso']);
+
+    // Ciphertext acak membuat pencarian sebagian mustahil; jangan pura-pura bisa.
+    $partial = WaraContact::query();
+    WaraContact::searchForTable($partial, '6281234', ['name']);
+    expect($partial->count())->toBe(0);
+
+    $name = WaraContact::query();
+    WaraContact::searchForTable($name, 'budi', ['name']);
+    expect($name->pluck('name')->all())->toBe(['Budi Santoso']);
 });
 
 it('memetakan pesan chat dan meneruskan filter waktu', function () {

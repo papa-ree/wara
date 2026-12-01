@@ -31,6 +31,16 @@ return [
                     'table' => 'wara_sessions',
                 ],
                 [
+                    // Address book ikut device, jadi diletakkan tepat setelah
+                    // Device. Halamannya read-only dan hanya bisa disegarkan
+                    // lewat sinkronisasi kontak dari gateway.
+                    'label' => 'Kontak',
+                    'url' => 'wara/contact',
+                    'icon' => 'book-user',
+                    'permission' => 'wara.device.read',
+                    'table' => 'wara_contacts',
+                ],
+                [
                     // Antrean review template guest. Diletakkan setelah Device
                     // karena keputusan template bergantung pada device mana
                     // yang akan mengirimnya.

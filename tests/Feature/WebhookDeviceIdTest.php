@@ -73,6 +73,30 @@ describe('normalisasi device_id pesan masuk', function () {
             ->toBe('wago prod');
     });
 
+    it('memilih device aktif saat satu JID dimiliki device lama dan device baru', function () {
+        WaraSession::query()->create([
+            'device_id' => 'wago baru',
+            'jid' => '6285126061182@s.whatsapp.net',
+            'is_present' => true,
+            'is_connected' => true,
+            'is_logged_in' => true,
+            'last_seen_at' => now(),
+        ]);
+
+        kirim([
+            'event' => 'message',
+            'device_id' => '6285126061182@s.whatsapp.net',
+            'payload' => [
+                'chat_id' => '628111222333@s.whatsapp.net',
+                'id' => 'msg-duplikat',
+                'body' => 'halo',
+            ],
+        ]);
+
+        expect(WaraLog::query()->where('direction', 'in')->firstOrFail()->device_id)
+            ->toBe('wago baru');
+    });
+
     it('menyimpan NULL kalau JID tidak milik device mana pun', function () {
         kirim([
             'event' => 'message',

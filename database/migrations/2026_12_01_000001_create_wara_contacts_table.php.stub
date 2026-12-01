@@ -1,0 +1,93 @@
+<?php
+
+use Bale\Wara\Models\WaraContact;
+use Bale\Wara\Support\PhoneNumber;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Address book kontak per device, langsung dalam bentuk final (phone
+ * terenkripsi + blind index `phone_hash`).
+ *
+ * Instalasi yang sempat memakai skema plaintext lama tetap tertangani: baris
+ * lama dienkripsi di tempat sebelum unique/index dipasang.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (! Schema::hasTable('wara_contacts')) {
+            Schema::create('wara_contacts', function (Blueprint $table): void {
+                $table->uuid('id')->primary();
+                $table->string('device_id', 255);
+                // Ciphertext, bukan nomor. Panjangnya tidak muat di string(32).
+                $table->text('phone');
+                $table->string('phone_hash', 64);
+                $table->string('name', 191);
+                $table->timestamps();
+
+                // Satu nomor hanya punya satu nama per device.
+                $table->unique(['device_id', 'phone_hash']);
+
+                // Pencarian nomor persis berjalan lintas device.
+                $table->index('phone_hash');
+            });
+
+            return;
+        }
+
+        if (Schema::hasColumn('wara_contacts', 'phone_hash')) {
+            return;
+        }
+
+        Schema::table('wara_contacts', function (Blueprint $table): void {
+            // Unique lama menunjuk `phone` plaintext; harus dilepas sebelum
+            // kolomnya diubah menjadi TEXT.
+            $table->dropUnique(['device_id', 'phone']);
+            $table->string('phone_hash', 64)->nullable()->after('phone');
+        });
+
+        Schema::table('wara_contacts', function (Blueprint $table): void {
+            $table->text('phone')->change();
+        });
+
+        $numbers = app(PhoneNumber::class);
+        $seen = [];
+
+        DB::table('wara_contacts')->orderBy('id')->get()->each(function (object $row) use ($numbers, &$seen): void {
+            $phone = $numbers->toInternational((string) $row->phone);
+            $hash = $phone === '' || str_contains($phone, '@') ? null : WaraContact::index($phone);
+
+            // Bukan nomor telepon: tidak akan pernah bisa dicari dan bukan
+            // kontak address book yang sah.
+            $key = $hash === null ? null : $row->device_id.'|'.$hash;
+
+            if ($key === null || isset($seen[$key])) {
+                DB::table('wara_contacts')->where('id', $row->id)->delete();
+
+                return;
+            }
+
+            $seen[$key] = true;
+
+            DB::table('wara_contacts')->where('id', $row->id)->update([
+                'phone' => Crypt::encryptString($phone),
+                'phone_hash' => $hash,
+            ]);
+        });
+
+        Schema::table('wara_contacts', function (Blueprint $table): void {
+            $table->string('phone_hash', 64)->nullable(false)->change();
+            $table->unique(['device_id', 'phone_hash']);
+            $table->index('phone_hash');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('wara_contacts');
+    }
+};

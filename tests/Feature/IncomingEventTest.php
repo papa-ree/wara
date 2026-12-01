@@ -2,11 +2,13 @@
 
 use Bale\Wara\Events\WaraIncomingMessage;
 use Bale\Wara\Events\WaraMessageAck;
+use Bale\Wara\Models\WaraClient;
 use Bale\Wara\Models\WaraLog;
+use Bale\Wara\Models\WaraRoute;
 use Bale\Wara\WaraServiceProvider;
-use Tests\Concerns\RefreshTestDatabaseSafely;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Tests\Concerns\RefreshTestDatabaseSafely;
 
 uses(RefreshTestDatabaseSafely::class);
 
@@ -133,6 +135,41 @@ describe('event WaraIncomingMessage (TOPIK §7)', function () {
 
         Event::assertDispatched(WaraIncomingMessage::class, function (WaraIncomingMessage $event) {
             return $event->phone === '628123456789';
+        });
+    });
+
+    it('meneruskan client id yang berhak menerima pesan', function () {
+        Event::fake([WaraIncomingMessage::class]);
+
+        $client = WaraClient::query()->create([
+            'type' => WaraClient::TYPE_SERVICE,
+            'name' => 'Frasasti',
+            'is_active' => true,
+        ]);
+        $lain = WaraClient::query()->create([
+            'type' => WaraClient::TYPE_SERVICE,
+            'name' => 'Rakaca',
+            'is_active' => true,
+        ]);
+
+        foreach ([[$client, true], [$lain, false]] as [$owner, $inbound]) {
+            $route = new WaraRoute;
+            $route->forceFill([
+                'client_id' => $owner->getKey(),
+                'purpose' => 'samvada',
+                'device_id' => 'dev-1',
+                'inbound_webhook_enabled' => $inbound,
+            ])->save();
+        }
+
+        $body = incomingBody();
+
+        $this->postJson('/api/wara/webhook', json_decode($body, true), [
+            'X-Hub-Signature-256' => 'sha256='.hash_hmac('sha256', $body, 'rahasia-webhook'),
+        ])->assertOk();
+
+        Event::assertDispatched(WaraIncomingMessage::class, function (WaraIncomingMessage $event) use ($client) {
+            return $event->clientIds === [$client->getKey()];
         });
     });
 

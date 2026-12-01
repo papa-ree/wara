@@ -5,6 +5,7 @@ namespace Bale\Wara;
 use Bale\Wara\Contracts\WaraGateway;
 use Bale\Wara\Data\ChatMessage;
 use Bale\Wara\Data\ChatSummary;
+use Bale\Wara\Data\ContactSummary;
 use Bale\Wara\Data\DeviceList;
 use Bale\Wara\Data\DeviceState;
 use Bale\Wara\Data\DeviceStatus;
@@ -20,6 +21,7 @@ use Bale\Wara\Exceptions\TemplateWorkflowException;
 use Bale\Wara\Exceptions\TooManyAttemptsException;
 use Bale\Wara\Exceptions\WaraException;
 use Bale\Wara\Models\WaraClient;
+use Bale\Wara\Models\WaraContact;
 use Bale\Wara\Models\WaraLog;
 use Bale\Wara\Models\WaraSession;
 use Bale\Wara\Models\WaraTemplate;
@@ -29,7 +31,9 @@ use Bale\Wara\Support\PhoneNumber;
 use Bale\Wara\Support\SendPacer;
 use DateTimeInterface;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Otak package: resolusi device pengirim dan pengiriman pesan.
@@ -262,6 +266,7 @@ class WaraManager
         ?WaraClient $client = null,
         ?string $notification = null,
         ?string $replyToMessageId = null,
+        ?string $purpose = null,
     ): SendResult {
         $normalized = $this->phone->toInternational($phone);
 
@@ -269,7 +274,7 @@ class WaraManager
             throw WaraException::misconfigured('nomor tujuan', 'nomor telepon valid', $phone);
         }
 
-        $session = $this->resolveDevice(deviceId: $deviceId, client: $client);
+        $session = $this->resolveDevice(purpose: $purpose, deviceId: $deviceId, client: $client);
 
         $this->guardDeviceBackoff($session);
         $this->guardSessionAttempts($normalized, $sessionKey, $session);
@@ -361,6 +366,57 @@ class WaraManager
     }
 
     /**
+     * Segarkan kontak address book device dari gateway ke `wara_contacts`.
+     *
+     * Upsert saja: kontak yang tidak muncul di respons tidak dihapus, karena
+     * respons kosong sesaat tidak boleh menghapus seluruh address book.
+     */
+    public function syncContacts(string $deviceId): void
+    {
+        $now = now();
+
+        $rows = $this->gateway->contacts($deviceId)
+            ->filter(fn (ContactSummary $contact) => $contact->phone !== null && $contact->name !== null)
+            ->map(function (ContactSummary $contact) use ($deviceId, $now): array {
+                $phone = $this->phone->toInternational((string) $contact->phone);
+
+                return [
+                    'id' => (string) Str::orderedUuid(),
+                    'device_id' => $deviceId,
+                    'phone' => Crypt::encryptString($phone),
+                    'phone_hash' => WaraContact::index($phone),
+                    'name' => $contact->name,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            })
+            ->filter(fn (array $row) => $row['phone_hash'] !== null)
+            // JID multi-device membawa nomor yang sama dengan sufiks `:12`.
+            ->unique('phone_hash')
+            ->values()
+            ->all();
+
+        if ($rows === []) {
+            return;
+        }
+
+        WaraContact::query()->upsert($rows, ['device_id', 'phone_hash'], ['name', 'updated_at']);
+    }
+
+    /**
+     * Kontak simpanan untuk satu device, urut nama.
+     *
+     * @return Collection<int, WaraContact>
+     */
+    public function contacts(string $deviceId): Collection
+    {
+        return WaraContact::query()
+            ->where('device_id', $deviceId)
+            ->orderBy('name')
+            ->get();
+    }
+
+    /**
      * Pesan satu percakapan dari chat storage gateway, terbaru lebih dulu.
      *
      * @return Collection<int, ChatMessage>
@@ -373,6 +429,36 @@ class WaraManager
         int $offset = 0,
     ): Collection {
         return $this->gateway->chatMessages($deviceId, $phone, $since, $limit, $offset);
+    }
+
+    /**
+     * Apakah nomor ini punya akun WhatsApp, menurut device pengirim.
+     *
+     * Memakai `resolveDevice()` yang sama dengan pengiriman: device yang tidak
+     * siap gagal keras, bukan diam-diam berpindah ke device lain.
+     */
+    public function isOnWhatsApp(
+        string $phone,
+        ?string $purpose = null,
+        ?string $deviceId = null,
+        ?WaraClient $client = null,
+    ): bool {
+        $normalized = $this->normalizeDestination($phone);
+
+        $session = $this->resolveDevice($purpose, $deviceId, $client);
+
+        return $this->gateway->isOnWhatsApp($session->device_id, $normalized);
+    }
+
+    protected function normalizeDestination(string $phone): string
+    {
+        $normalized = $this->phone->toInternational($phone);
+
+        if ($normalized === '') {
+            throw WaraException::misconfigured('nomor tujuan', 'nomor telepon valid', $phone);
+        }
+
+        return $normalized;
     }
 
     /**

@@ -106,6 +106,14 @@ class WebhookController
             return;
         }
 
+        $clientIds = WaraRoute::query()
+            ->where('device_id', $deviceId)
+            ->where('inbound_webhook_enabled', true)
+            ->pluck('client_id')
+            ->unique()
+            ->values()
+            ->all();
+
         try {
             WaraIncomingMessage::dispatch(
                 $deviceId,
@@ -120,6 +128,7 @@ class WebhookController
                 (bool) ($data['is_from_me'] ?? false),
                 $this->stringOrNull($data['replied_to_id'] ?? null),
                 $this->stringOrNull($data['quoted_body'] ?? null),
+                $clientIds,
             );
         } catch (\Throwable $e) {
             Log::error('Wara: gagal dispatch WaraIncomingMessage.', [
@@ -260,9 +269,11 @@ class WebhookController
             return $rawDeviceId;
         }
 
-        return WaraSession::query()
-            ->where('jid', $rawDeviceId)
-            ->value('device_id');
+        // Satu JID bisa punya device lama (offline) dan pengganti yang aktif.
+        $sessions = WaraSession::query()->where('jid', $rawDeviceId)->get();
+
+        return $sessions->first(fn (WaraSession $session) => $session->isSendable())?->device_id
+            ?? $sessions->first()?->device_id;
     }
 
     /**

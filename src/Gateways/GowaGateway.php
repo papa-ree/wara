@@ -5,6 +5,7 @@ namespace Bale\Wara\Gateways;
 use Bale\Wara\Contracts\WaraGateway;
 use Bale\Wara\Data\ChatMessage;
 use Bale\Wara\Data\ChatSummary;
+use Bale\Wara\Data\ContactSummary;
 use Bale\Wara\Data\DeviceInfo;
 use Bale\Wara\Data\DeviceList;
 use Bale\Wara\Data\DeviceState;
@@ -52,7 +53,7 @@ class GowaGateway implements WaraGateway
         ?string $replyToMessageId = null,
     ): SendResult {
         $payload = [
-            'phone' => $phone.self::JID_SUFFIX,
+            'phone' => $this->jid($phone),
             'message' => $text,
         ];
 
@@ -155,7 +156,7 @@ class GowaGateway implements WaraGateway
         $response = $this->request()
             ->withHeaders([self::DEVICE_HEADER => $deviceId])
             ->post('/message/'.rawurlencode($messageId).'/read', [
-                'phone' => $phone.self::JID_SUFFIX,
+                'phone' => $this->jid($phone),
             ]);
 
         $this->throwForError($response->status(), $response->body(), $deviceId);
@@ -177,7 +178,7 @@ class GowaGateway implements WaraGateway
         $response = $this->request()
             ->withHeaders([self::DEVICE_HEADER => $deviceId])
             ->post('/message/'.rawurlencode($messageId).'/'.$action, [
-                'phone' => $phone.self::JID_SUFFIX,
+                'phone' => $this->jid($phone),
             ]);
 
         $this->throwForError($response->status(), $response->body(), $deviceId);
@@ -199,6 +200,21 @@ class GowaGateway implements WaraGateway
             ));
     }
 
+    public function contacts(string $deviceId): Collection
+    {
+        $response = $this->request()
+            ->withHeaders([self::DEVICE_HEADER => $deviceId])
+            ->get('/user/my/contacts');
+
+        $this->throwForError($response->status(), $response->body(), $deviceId);
+
+        return $this->rows($this->decode($response->body()))
+            ->map(fn (array $row) => new ContactSummary(
+                phone: $this->phoneFromJid($this->stringOrNull($row['jid'] ?? null)),
+                name: $this->stringOrNull($row['name'] ?? null),
+            ));
+    }
+
     public function chatMessages(
         string $deviceId,
         string $phone,
@@ -214,7 +230,7 @@ class GowaGateway implements WaraGateway
 
         $response = $this->request()
             ->withHeaders([self::DEVICE_HEADER => $deviceId])
-            ->get('/chat/'.rawurlencode($phone.self::JID_SUFFIX).'/messages', $query);
+            ->get('/chat/'.rawurlencode($this->jid($phone)).'/messages', $query);
 
         $this->throwForError($response->status(), $response->body(), $deviceId);
 
@@ -245,7 +261,7 @@ class GowaGateway implements WaraGateway
         ?string $replyToMessageId = null,
     ): SendResult {
         $fields = [
-            'phone' => $phone.self::JID_SUFFIX,
+            'phone' => $this->jid($phone),
             $urlField => $mediaUrl,
             'caption' => (string) ($caption ?? ''),
         ];
@@ -268,6 +284,42 @@ class GowaGateway implements WaraGateway
             messageId: $this->stringOrNull(data_get($decoded, 'results.message_id')
                 ?? data_get($decoded, 'message_id')),
             status: 'accepted'
+        );
+    }
+
+    /** Nomor polos dapat suffix JID; JID grup sudah lengkap. */
+    protected function jid(string $phone): string
+    {
+        return str_contains($phone, '@') ? $phone : $phone.self::JID_SUFFIX;
+    }
+
+    /**
+     * `GET /user/check` — apakah nomor tujuan punya akun WhatsApp.
+     */
+    public function isOnWhatsApp(string $deviceId, string $phone): bool
+    {
+        $response = $this->request()
+            ->withHeaders([self::DEVICE_HEADER => $deviceId])
+            ->get('/user/check', ['phone' => $phone]);
+
+        $this->throwForError($response->status(), $response->body(), $deviceId);
+
+        return (bool) data_get($this->decode($response->body()), 'results.is_on_whatsapp');
+    }
+
+    public function groupInfo(string $deviceId, string $groupId): ?string
+    {
+        $response = $this->request()
+            ->withHeaders([self::DEVICE_HEADER => $deviceId])
+            ->get('/group/info', ['group_id' => $groupId]);
+
+        $this->throwForError($response->status(), $response->body(), $deviceId);
+
+        $decoded = $this->decode($response->body());
+
+        return $this->stringOrNull(
+            data_get($decoded, 'results.data.GroupName.Name')
+            ?? data_get($decoded, 'results.data.Name')
         );
     }
 

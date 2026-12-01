@@ -69,4 +69,9 @@ describe('normalisasi nomor telepon', function () {
     it('mengembalikan string kosong bila tidak ada digit', function () {
         expect($this->phone->toInternational('abc'))->toBe('');
     });
+
+    it('membiarkan JID grup apa adanya', function () {
+        expect($this->phone->toInternational('120363025982934543@g.us'))
+            ->toBe('120363025982934543@g.us');
+    });
 });

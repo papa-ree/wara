@@ -28,6 +28,7 @@ abstract class TestCase extends Orchestra
         $app['config']->set('wara.endpoint', 'http://gateway.test');
         $app['config']->set('wara.api_key', 'user:pass');
         $app['config']->set('wara.webhook_secret', 'rahasia-webhook');
+        $app['config']->set('wara.index_key', 'kunci-index-test-wara');
         $app['config']->set('wara.default_device_id', '');
     }
 

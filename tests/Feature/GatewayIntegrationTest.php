@@ -1,5 +1,6 @@
 <?php
 
+use Bale\Wara\Contracts\WaraGateway;
 use Bale\Wara\Data\DeviceState;
 use Bale\Wara\Exceptions\DeviceNotFoundException;
 use Bale\Wara\Exceptions\GatewayException;
@@ -10,8 +11,8 @@ use Bale\Wara\Models\WaraRoute;
 use Bale\Wara\Models\WaraSession;
 use Bale\Wara\WaraManager;
 use Bale\Wara\WaraServiceProvider;
-use Tests\Concerns\RefreshTestDatabaseSafely;
 use Illuminate\Support\Facades\Http;
+use Tests\Concerns\RefreshTestDatabaseSafely;
 
 uses(RefreshTestDatabaseSafely::class);
 
@@ -87,6 +88,15 @@ describe('GowaGateway — header eksplisit (PRD §6.3)', function () {
         Http::assertSent(fn ($request) => $request['phone'] === '6281999888777@s.whatsapp.net');
     });
 
+    it('tidak menambah sufiks pada JID grup', function () {
+        Http::fake(['gateway.test/*' => Http::response(['message_id' => 'msg-1'], 200)]);
+        makeSessionGatewayIntegrationTest(['device_id' => 'org_2']);
+
+        $this->manager->sendMessage('120363025982934543@g.us', 'halo', 'otp', 'org_2');
+
+        Http::assertSent(fn ($request) => $request['phone'] === '120363025982934543@g.us');
+    });
+
     it('memakai basic auth dari WARA_API_KEY', function () {
         Http::fake(['gateway.test/*' => Http::response(['message_id' => 'msg-1'], 200)]);
         makeSessionGatewayIntegrationTest(['device_id' => 'org_2']);
@@ -94,6 +104,34 @@ describe('GowaGateway — header eksplisit (PRD §6.3)', function () {
         $this->manager->sendMessage('628999888777', 'halo', 'otp', 'org_2');
 
         Http::assertSent(fn ($request) => str_contains($request->header('Authorization')[0] ?? '', 'Basic '));
+    });
+});
+
+describe('GowaGateway — info grup', function () {
+    it('mengambil nama grup dari group/info', function () {
+        Http::fake([
+            'gateway.test/group/info*' => Http::response([
+                'results' => ['data' => ['GroupName' => ['Name' => 'Forum Bale']]],
+            ], 200),
+        ]);
+
+        $nama = app(WaraGateway::class)->groupInfo('dev-1', '120363025982934543@g.us');
+
+        expect($nama)->toBe('Forum Bale');
+        Http::assertSent(fn ($request) => $request->method() === 'GET'
+            && str_contains($request->url(), 'group_id=120363025982934543%40g.us')
+            && $request->hasHeader('X-Device-Id', 'dev-1'));
+    });
+
+    it('memakai field Name bila GroupName tidak ada', function () {
+        Http::fake([
+            'gateway.test/group/info*' => Http::response([
+                'results' => ['data' => ['Name' => 'Grup Waras']],
+            ], 200),
+        ]);
+
+        expect(app(WaraGateway::class)->groupInfo('dev-1', '120363025982934543@g.us'))
+            ->toBe('Grup Waras');
     });
 });
 
@@ -488,5 +526,36 @@ describe('branding pesan per client (header/footer)', function () {
         $this->manager->sendMessage('628999888777', 'isi pesan', null, $session->device_id);
 
         Http::assertSent(fn ($request) => $request['message'] === 'isi pesan');
+    });
+});
+
+describe('GowaGateway - cek nomor WhatsApp', function () {
+    it('membaca results.is_on_whatsapp dan mengirim nomor polos', function () {
+        Http::fake([
+            'gateway.test/user/check*' => Http::response([
+                'code' => 'SUCCESS',
+                'results' => ['is_on_whatsapp' => true],
+            ], 200),
+        ]);
+        $session = makeSessionGatewayIntegrationTest(['device_id' => 'org_check']);
+
+        $result = $this->manager->isOnWhatsApp('081234567890', null, $session->device_id);
+
+        expect($result)->toBeTrue();
+        Http::assertSent(function ($request) {
+            return $request->hasHeader('X-Device-Id', 'org_check')
+                && $request['phone'] === '6281234567890';
+        });
+    });
+
+    it('nomor tanpa akun WhatsApp menghasilkan false', function () {
+        Http::fake([
+            'gateway.test/user/check*' => Http::response([
+                'results' => ['is_on_whatsapp' => false],
+            ], 200),
+        ]);
+        $session = makeSessionGatewayIntegrationTest();
+
+        expect($this->manager->isOnWhatsApp('081234567890', null, $session->device_id))->toBeFalse();
     });
 });

@@ -155,6 +155,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Blind Index Nomor Kontak
+    |--------------------------------------------------------------------------
+    |
+    | `wara_contacts.phone` terenkripsi, jadi pencarian nomor memakai HMAC
+    | `phone_hash`. Kuncinya dipisah dari APP_KEY dan dari package lain:
+    | kalau satu kunci bocor, hash package lain tidak ikut terbuka.
+    |
+    | WAJIB diisi. Mengganti nilainya membuat hash lama tidak cocok lagi;
+    | enkripsi nomornya tetap terbaca.
+    |
+    */
+
+    'index_key' => env('WARA_INDEX_KEY'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Kolom yang SENGAJA tidak dienkripsi
     |--------------------------------------------------------------------------
     |
@@ -174,8 +190,10 @@ return [
     |    latensi dan risiko gagal decrypt tanpa memberi manfaat apa pun,
     |    karena nilainya sudah ditampilkan di halaman Device.
     |
-    | Yang tetap terenkripsi: `wara_logs.phone`, `wara_logs.body`, dan
-    | `wara_webhook_endpoints.secret`. Ketiganya tidak perlu dibaca per request.
+    | Yang tetap terenkripsi: `wara_logs.phone`, `wara_logs.body`,
+    | `wara_contacts.phone`, dan `wara_webhook_endpoints.secret`. Keempatnya
+    | tidak perlu dibaca per request. `wara_contacts.phone_hash` adalah blind
+    | index HMAC untuk pencarian nomor persis.
     |
     | Kalau nanti ada kebutuhan mencari log per nomor, jawabannya bukan encrypt
     | `chat_id`/`jid` — tapi blind index HMAC, supaya bisa dicari tanpa bisa
