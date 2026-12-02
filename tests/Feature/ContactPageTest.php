@@ -1,11 +1,13 @@
 <?php
 
 use App\Models\User;
+use Bale\Wara\Jobs\SyncContactsJob;
 use Bale\Wara\Livewire\Pages\Landlord\Contact\Index as ContactIndex;
 use Bale\Wara\Livewire\Pages\Landlord\Contact\Section\ContactTable;
 use Bale\Wara\Models\WaraContact;
 use Bale\Wara\Models\WaraSession;
 use Bale\Wara\WaraServiceProvider;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -65,6 +67,65 @@ describe('halaman kontak', function () {
         $device = collect(Livewire::test(ContactTable::class)->get('filterOptions'))->firstWhere('key', 'device_id');
 
         expect($device['options'])->toHaveKey('dev-a', 'Device A');
+    });
+});
+
+describe('sinkronisasi kontak', function () {
+    beforeEach(function () {
+        Permission::firstOrCreate(['name' => 'wara.device.read', 'guard_name' => 'web']);
+        $this->user->givePermissionTo('wara.device.read');
+    });
+
+    it('hanya menawarkan device yang login', function () {
+        WaraSession::query()->create([
+            'device_id' => 'dev-a', 'jid' => '628000000001@s.whatsapp.net',
+            'display_name' => 'Device A', 'is_present' => true,
+            'is_connected' => true, 'is_logged_in' => true, 'last_seen_at' => now(),
+        ]);
+        WaraSession::query()->create([
+            'device_id' => 'dev-b', 'jid' => '628000000002@s.whatsapp.net',
+            'display_name' => 'Device B', 'is_present' => true,
+            'is_connected' => true, 'is_logged_in' => false, 'last_seen_at' => now(),
+        ]);
+
+        $options = Livewire::test(ContactIndex::class)->get('deviceOptions');
+
+        expect(collect($options)->pluck('value')->all())->toBe(['dev-a']);
+    });
+
+    it('mengantrekan sinkronisasi untuk device terpilih', function () {
+        Queue::fake();
+
+        WaraSession::query()->create([
+            'device_id' => 'dev-a', 'jid' => '628000000001@s.whatsapp.net',
+            'display_name' => 'Device A', 'is_present' => true,
+            'is_connected' => true, 'is_logged_in' => true, 'last_seen_at' => now(),
+        ]);
+
+        Livewire::test(ContactIndex::class)
+            ->set('deviceId', 'dev-a')
+            ->call('syncContacts')
+            ->assertHasNoErrors()
+            ->assertDispatched('toast', type: 'success');
+
+        Queue::assertPushed(SyncContactsJob::class, fn (SyncContactsJob $job) => $job->deviceId === 'dev-a');
+    });
+
+    it('menolak device di luar daftar', function () {
+        Queue::fake();
+
+        WaraSession::query()->create([
+            'device_id' => 'dev-a', 'jid' => '628000000001@s.whatsapp.net',
+            'display_name' => 'Device A', 'is_present' => true,
+            'is_connected' => true, 'is_logged_in' => true, 'last_seen_at' => now(),
+        ]);
+
+        Livewire::test(ContactIndex::class)
+            ->set('deviceId', 'dev-lain')
+            ->call('syncContacts')
+            ->assertHasErrors(['deviceId']);
+
+        Queue::assertNotPushed(SyncContactsJob::class);
     });
 });
 

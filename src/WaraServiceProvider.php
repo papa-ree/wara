@@ -7,6 +7,7 @@ use Bale\Wara\Channels\WaraChannel;
 use Bale\Wara\Commands\InstallCommand;
 use Bale\Wara\Commands\PollDeviceStatusCommand;
 use Bale\Wara\Commands\PublishMigrationCommand;
+use Bale\Wara\Commands\SyncContactsCommand;
 use Bale\Wara\Commands\SyncDevicesCommand;
 use Bale\Wara\Contracts\WaraGateway;
 use Bale\Wara\Events\WaraDeviceDisconnected;
@@ -69,6 +70,7 @@ class WaraServiceProvider extends ServiceProvider
         $this->commands([
             InstallCommand::class,
             SyncDevicesCommand::class,
+            SyncContactsCommand::class,
             PollDeviceStatusCommand::class,
             PublishMigrationCommand::class,
         ]);
@@ -270,6 +272,11 @@ class WaraServiceProvider extends ServiceProvider
 
         Schedule::command('wara:sync-devices')
             ->everyFiveMinutes()
+            ->withoutOverlapping();
+
+        // Address book jarang berubah; harian cukup dan tidak membebani gateway.
+        Schedule::command('wara:sync-contacts')
+            ->daily()
             ->withoutOverlapping();
 
         Schedule::command('wara:poll-status')
