@@ -1,0 +1,32 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Balasan cepat global untuk operator inbox Samvada.
+ *
+ * Shortcut unik supaya `/shortcut` hanya bisa menunjuk satu isi pesan.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (Schema::hasTable('wara_quick_replies')) {
+            return;
+        }
+
+        Schema::create('wara_quick_replies', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->string('shortcut', 30)->unique();
+            $table->text('body');
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('wara_quick_replies');
+    }
+};

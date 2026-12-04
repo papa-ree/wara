@@ -13,6 +13,8 @@ use Bale\Wara\Livewire\Pages\Landlord\Device\Form;
 use Bale\Wara\Livewire\Pages\Landlord\Device\Index;
 use Bale\Wara\Livewire\Pages\Landlord\Docs\Index as DocsIndex;
 use Bale\Wara\Livewire\Pages\Landlord\Log\Index as LogIndex;
+use Bale\Wara\Livewire\Pages\Landlord\QuickReply\Form as QuickReplyForm;
+use Bale\Wara\Livewire\Pages\Landlord\QuickReply\Index as QuickReplyIndex;
 use Bale\Wara\Livewire\Pages\Landlord\Status\Index as StatusIndex;
 use Bale\Wara\Livewire\Pages\Landlord\Template\Index as TemplateIndex;
 use Bale\Wara\Livewire\Pages\Landlord\Template\Review as TemplateReview;
@@ -67,6 +69,18 @@ Route::middleware(['web', 'auth'])->prefix('wara')->name('wara.')->group(functio
     Route::get('/contact', ContactIndex::class)
         ->name('contact.index')
         ->middleware('can:wara.device.read');
+
+    Route::get('/quick-reply', QuickReplyIndex::class)
+        ->name('quick-reply.index')
+        ->middleware('can:wara.quick_reply.read');
+
+    Route::get('/quick-reply/create', QuickReplyForm::class)
+        ->name('quick-reply.create')
+        ->middleware('can:wara.quick_reply.manage');
+
+    Route::get('/quick-reply/{quickReply}/edit', QuickReplyForm::class)
+        ->name('quick-reply.edit')
+        ->middleware('can:wara.quick_reply.manage');
 
     // 🔴 `can:wara.log.read` SENGAJA dipinjam untuk Analitik, bukan permission
     // baru seperti `wara.analytics.read`. Permission baru berarti satu baris

@@ -41,6 +41,15 @@ return [
                     'table' => 'wara_contacts',
                 ],
                 [
+                    // Balasan cepat dipakai operator di inbox, bukan oleh guest,
+                    // jadi letaknya dekat Kontak dan bukan di antrean template.
+                    'label' => 'Balasan Cepat',
+                    'url' => 'wara/quick-reply',
+                    'icon' => 'message-square-text',
+                    'permission' => 'wara.quick_reply.read',
+                    'table' => 'wara_quick_replies',
+                ],
+                [
                     // Antrean review template guest. Diletakkan setelah Device
                     // karena keputusan template bergantung pada device mana
                     // yang akan mengirimnya.

@@ -31,6 +31,8 @@ class InstallCommand extends Command
             'wara.status.read' => 'Membaca halaman status bale/wara. Halaman ini read-only.',
             'wara.template.read' => 'Membaca antrean template pesan dan statusnya.',
             'wara.template.review' => 'Menyetujui atau menolak template pesan guest.',
+            'wara.quick_reply.read' => 'Memakai balasan cepat di kolom balasan inbox.',
+            'wara.quick_reply.manage' => 'Membuat, mengubah, dan menghapus balasan cepat.',
         ];
 
         $model = config('permission.models.permission', Permission::class);
