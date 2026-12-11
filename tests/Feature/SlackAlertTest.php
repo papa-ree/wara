@@ -7,12 +7,12 @@ use Bale\Wara\Models\WaraClient;
 use Bale\Wara\Models\WaraRoute;
 use Bale\Wara\Models\WaraSession;
 use Bale\Wara\WaraServiceProvider;
-use Tests\Concerns\RefreshTestDatabaseSafely;
 use Illuminate\Notifications\ChannelManager;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
+use Tests\Concerns\RefreshTestDatabaseSafely;
 
 uses(RefreshTestDatabaseSafely::class);
 
@@ -131,7 +131,7 @@ describe('alert saat device terputus (wara:poll-status)', function () {
         makeSlackDevice();
         fakeSlackGatewayStatus('disconnected');
 
-        $this->artisan('wara:poll-status')->assertFailed();
+        $this->artisan('wara:poll-status')->assertSuccessful();
 
         expect(slackAlertCount())->toBe(1);
 
@@ -153,7 +153,7 @@ describe('alert saat device terputus (wara:poll-status)', function () {
         $device = makeSlackDevice();
         fakeSlackGatewayStatus('disconnected');
 
-        $this->artisan('wara:poll-status')->assertFailed();
+        $this->artisan('wara:poll-status')->assertSuccessful();
 
         $slackRequest = collect(Http::recorded())
             ->first(fn ($pair) => str_contains((string) $pair[0]->url(), 'hooks.slack.com'));
@@ -171,8 +171,8 @@ describe('alert saat device terputus (wara:poll-status)', function () {
         makeSlackDevice();
         fakeSlackGatewayStatus('disconnected');
 
-        $this->artisan('wara:poll-status')->assertFailed();
-        $this->artisan('wara:poll-status')->assertFailed();
+        $this->artisan('wara:poll-status')->assertSuccessful();
+        $this->artisan('wara:poll-status')->assertSuccessful();
 
         expect(slackAlertCount())->toBe(1);
     });
@@ -183,7 +183,7 @@ describe('alert saat device terputus (wara:poll-status)', function () {
         makeSlackDevice(['is_logged_in' => false, 'is_connected' => false]);
         fakeSlackGatewayStatus('disconnected');
 
-        $this->artisan('wara:poll-status')->assertFailed();
+        $this->artisan('wara:poll-status')->assertSuccessful();
 
         expect(slackAlertCount())->toBe(0);
     });
@@ -192,7 +192,7 @@ describe('alert saat device terputus (wara:poll-status)', function () {
         makeSlackDevice();
         fakeSlackGatewayStatus('disconnected');
 
-        $this->artisan('wara:poll-status')->assertFailed();
+        $this->artisan('wara:poll-status')->assertSuccessful();
 
         Http::assertNotSent(fn ($request) => str_contains((string) $request->url(), 'hooks.slack.com'));
     });
@@ -205,7 +205,7 @@ describe('alert saat device terputus (wara:poll-status)', function () {
 
         Event::fake([WaraDeviceDisconnected::class]);
 
-        $this->artisan('wara:poll-status')->assertFailed();
+        $this->artisan('wara:poll-status')->assertSuccessful();
 
         Event::assertDispatched(
             WaraDeviceDisconnected::class,

@@ -11,6 +11,7 @@ use Bale\Wara\Models\WaraRoute;
 use Bale\Wara\Models\WaraSession;
 use Bale\Wara\WaraManager;
 use Bale\Wara\WaraServiceProvider;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\RefreshTestDatabaseSafely;
 
@@ -417,7 +418,7 @@ describe('wara:poll-status (PRD §8.3)', function () {
             ->and($session->is_present)->toBeTrue();
     });
 
-    it('menandai device yang perlu pairing ulang sebagai kegagalan', function () {
+    it('melaporkan device yang perlu pairing ulang tanpa menggagalkan perintah', function () {
         config()->set('wara.offline_alert_after_minutes', 10);
 
         makeSessionGatewayIntegrationTest([
@@ -429,7 +430,22 @@ describe('wara:poll-status (PRD §8.3)', function () {
 
         Http::fake(['gateway.test/*' => Http::response(['state' => 'disconnected'], 200)]);
 
-        $this->artisan('wara:poll-status')->assertFailed();
+        $this->artisan('wara:poll-status')->assertSuccessful();
+    });
+
+    it('menandai device yang perlu pairing ulang sebagai kegagalan dengan --fail-on-unhealthy', function () {
+        config()->set('wara.offline_alert_after_minutes', 10);
+
+        makeSessionGatewayIntegrationTest([
+            'device_id' => 'org_gak_siap',
+            'is_connected' => false,
+            'is_logged_in' => false,
+            'last_seen_at' => now()->subHour(),
+        ]);
+
+        Http::fake(['gateway.test/*' => Http::response(['state' => 'disconnected'], 200)]);
+
+        $this->artisan('wara:poll-status', ['--fail-on-unhealthy' => true])->assertFailed();
     });
 
     it('semua device baik => sukses', function () {
@@ -438,6 +454,16 @@ describe('wara:poll-status (PRD §8.3)', function () {
         Http::fake(['gateway.test/*' => Http::response(['state' => 'logged_in'], 200)]);
 
         $this->artisan('wara:poll-status')->assertSuccessful();
+    });
+});
+
+describe('jadwal wara:poll-status', function () {
+    it('mengikuti interval dari config', function () {
+        $event = collect(app(Schedule::class)->events())
+            ->first(fn ($event) => str_contains((string) $event->command, 'wara:poll-status'));
+
+        expect($event)->not->toBeNull()
+            ->and($event->expression)->toBe('*/2 * * * *');
     });
 });
 

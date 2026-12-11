@@ -24,7 +24,8 @@ class PollDeviceStatusCommand extends Command
 {
     protected $signature = 'wara:poll-status
                             {--device= : Batasi polling ke satu device_id}
-                            {--json : Keluarkan hasil dalam format JSON}';
+                            {--json : Keluarkan hasil dalam format JSON}
+                            {--fail-on-unhealthy : Keluar dengan kode 1 bila ada device perlu pairing ulang}';
 
     protected $description = 'Periksa status device gateway dan tandai yang perlu pairing ulang';
 
@@ -113,12 +114,13 @@ class PollDeviceStatusCommand extends Command
         $this->newLine();
 
         if ($unhealthy > 0) {
-            $this->error(sprintf(
+            // Device terputus adalah kondisi operasional, bukan kegagalan polling.
+            $this->warn(sprintf(
                 '%d device perlu pairing ulang. GOWA tidak melaporkan alasan disconnect, jadi ini belum berarti akun diblokir.',
                 $unhealthy
             ));
 
-            return self::FAILURE;
+            return $this->option('fail-on-unhealthy') ? self::FAILURE : self::SUCCESS;
         }
 
         $this->info('Semua device dalam keadaan baik.');

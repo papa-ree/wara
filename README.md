@@ -78,8 +78,11 @@ nama device — nama device bisa diubah lewat dashboard sedangkan JID immutable.
 |---|---|
 | `wara:install` | Seed permission dashboard |
 | `wara:sync-devices` | Sinkronkan katalog device dari gateway. `--dry-run` tersedia |
-| `wara:poll-status` | Periksa status device. `--device=<id>` dan `--json` tersedia |
+| `wara:poll-status` | Periksa status device. `--device=<id>`, `--json`, dan `--fail-on-unhealthy` tersedia |
 | `wara:publish-migration` | Publish migration stub ke aplikasi |
+
+Device yang perlu pairing ulang hanya dilaporkan dan tidak menggagalkan
+perintah. Tambahkan `--fail-on-unhealthy` bila skrip butuh exit code 1.
 
 Jadwal otomatis didaftarkan sendiri saat package boot, jadi worker Laravel
 cukup menjalankan `php artisan schedule:work`.

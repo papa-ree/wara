@@ -280,7 +280,7 @@ class WaraServiceProvider extends ServiceProvider
             ->withoutOverlapping();
 
         Schedule::command('wara:poll-status')
-            ->everyMinute()
+            ->cron(sprintf('*/%d * * * *', max(1, (int) config('wara.poll_status_every_minutes', 2))))
             ->withoutOverlapping();
     }
 
