@@ -593,16 +593,31 @@ class GowaGateway implements WaraGateway
 
     /**
      * Katalog device bisa dibungkus `data`/`results` atau berupa array polos.
+     *
+     * 🔴 GOWA 10 membungkus daftar sebagai `results.data` + `pagination`.
+     * Tanpa cabang ini, objek wrapper dianggap baris device (sessionId kosong,
+     * jid null) sehingga sync menandai SEMUA device nyata sebagai orphan.
      */
     protected function extractDeviceRows(array $decoded): Collection
     {
+        $nested = data_get($decoded, 'results.data') ?? data_get($decoded, 'data.data');
+
+        if (is_array($nested)) {
+            return collect($nested)->map(fn ($row) => (array) $row)->values();
+        }
+
+        // Format lama: daftar baris langsung di `data`/`results`/`devices`.
         foreach (['data', 'results', 'devices'] as $key) {
-            if (isset($decoded[$key]) && is_array($decoded[$key])) {
-                return collect($decoded[$key])->map(fn ($row) => (array) $row)->values();
+            $rows = $decoded[$key] ?? null;
+
+            if (is_array($rows) && array_is_list($rows)) {
+                return collect($rows)->map(fn ($row) => (array) $row)->values();
             }
         }
 
-        return collect($decoded)->map(fn ($row) => (array) $row)->values();
+        return array_is_list($decoded)
+            ? collect($decoded)->map(fn ($row) => (array) $row)->values()
+            : collect();
     }
 
     /**

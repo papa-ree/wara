@@ -250,6 +250,28 @@ describe('parsing katalog device', function () {
             ->and(count($devices->usable()))->toBe(1);
     });
 
+    it('membaca katalog berbentuk results.data (GOWA 10)', function () {
+        Http::fake(['gateway.test/*' => Http::response([
+            'code' => 'SUCCESS',
+            'message' => 'List devices',
+            'results' => [
+                'data' => [
+                    ['id' => 'wago prod', 'phone_number' => '6285126061182', 'display_name' => 'Nawasara Agent', 'state' => 'logged_in', 'jid' => '6285126061182@s.whatsapp.net'],
+                    ['id' => 'Aduan Agent', 'phone_number' => '', 'display_name' => 'Papa', 'state' => 'disconnected', 'jid' => ''],
+                ],
+                'pagination' => ['limit' => 0, 'offset' => 0, 'total' => 2],
+            ],
+        ], 200)]);
+
+        $devices = $this->manager->listDevices();
+
+        expect($devices->count())->toBe(2)
+            ->and($devices->findBySessionId('wago prod')?->jid)->toBe('6285126061182@s.whatsapp.net')
+            ->and($devices->findBySessionId('wago prod')?->state)->toBe(DeviceState::LoggedIn)
+            ->and($devices->findBySessionId('Aduan Agent')?->jid)->toBeNull()
+            ->and(count($devices->usable()))->toBe(1);
+    });
+
     it('membaca device dari field data', function () {
         Http::fake(['gateway.test/*' => Http::response([
             'data' => [
