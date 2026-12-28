@@ -7,8 +7,9 @@ use Bale\Wara\Models\WaraLog;
 use Bale\Wara\Models\WaraRoute;
 use Bale\Wara\Models\WaraWebhookEndpoint;
 use Bale\Wara\WaraServiceProvider;
-use Tests\Concerns\RefreshTestDatabaseSafely;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Tests\Concerns\RefreshTestDatabaseSafely;
 
 uses(RefreshTestDatabaseSafely::class);
 
@@ -293,3 +294,29 @@ describe('DeviceState', function () {
             ->and(DeviceState::LoggedIn->needsAttention())->toBeFalse();
     });
 });
+
+it('mengirim setiap event tanpa id ke consumer, dan kiriman ulang tetap satu kali', function (array $payloads, string $event) {
+    Http::fake();
+    makeFanOutEndpointWebhookTest(['events' => [$event]]);
+
+    // Payload pertama dikirim ulang, seperti GOWA mengulang webhook yang gagal.
+    foreach ([...$payloads, $payloads[0]] as $payload) {
+        $body = json_encode(['event' => $event, 'device_id' => 'wago prod', 'payload' => $payload]);
+
+        $this->postJson('/api/wara/webhook', json_decode($body, true), [
+            'X-Hub-Signature-256' => signBody($body),
+        ])->assertOk();
+    }
+
+    Http::assertSentCount(count($payloads));
+})->with([
+    'ack' => [[
+        ['ids' => ['msg-1'], 'receipt_type' => 'delivered'],
+        ['ids' => ['msg-1'], 'receipt_type' => 'read'],
+        ['ids' => ['msg-2'], 'receipt_type' => 'delivered'],
+    ], 'message.ack'],
+    'event tanpa id' => [[
+        ['type' => 'join', 'jids' => ['1@s.whatsapp.net']],
+        ['type' => 'leave', 'jids' => ['1@s.whatsapp.net']],
+    ], 'group.participants'],
+]);

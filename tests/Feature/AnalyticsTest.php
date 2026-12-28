@@ -121,6 +121,9 @@ describe('funnel per bucket', function () {
     });
 
     it('menaruh baris ke bucket yang benar', function () {
+        // Pada menit pertama tiap jam, satu menit lalu sudah masuk bucket sebelumnya.
+        $this->travelTo(now()->startOfHour()->addMinutes(30));
+
         // Ditaruh 1 menit dari `now` dan bucket berukuran 1 jam,
         // jadi harus mendarat di bucket terakhir yang dimulai <= sekarang.
         analyticsLog(['status' => 'accepted', 'created_at' => now()->subMinute()]);

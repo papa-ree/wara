@@ -365,6 +365,12 @@ class WebhookController
             $data['id'] ?? $data['message_id'] ?? null
         );
 
+        // Satu pesan punya beberapa ack, dan sebagian event tidak membawa id. Tanpa
+        // pembeda, semuanya mendapat delivery_id yang sama dan dianggap duplikat.
+        if ($event === self::EVENT_MESSAGE_ACK || $messageId === null) {
+            $messageId = hash('sha256', $rawBody);
+        }
+
         // 🔴 INI DIGANTI dari `config('wara.consumers')`.
         //
         // Dulu fan-out mencoba semua consumer yang ada di config dan rely

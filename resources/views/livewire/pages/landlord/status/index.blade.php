@@ -8,16 +8,7 @@
             :title="__('Status Wara')"
             :subtitle="__('Ringkasan kesiapan implementasi, fase yang sudah selesai, dan item yang masih terbuka.')"
             icon="list-checks"
-            :badge="__('Status')">
-            <x-slot name="meta">
-                @if (filled($status['updated_at'] ?? null))
-                    <span class="inline-flex items-center gap-1.5">
-                        <x-lucide-calendar-check class="size-3.5" />
-                        {{ __('Terakhir diperbarui') }} {{ $status['updated_at'] }}
-                    </span>
-                @endif
-            </x-slot>
-        </x-wara::hero>
+            :badge="__('Status')" />
 
         {{--
             Rincian fase dan item tetap dirender oleh komponen checklist.
