@@ -168,6 +168,8 @@ class DeliverToConsumer implements ShouldQueue
                 'X-Wara-Event' => $this->event ?? 'unknown',
             ])
                 ->timeout($timeout)
+                // Tujuan pengalihan tidak melewati assertUrlAllowed().
+                ->withoutRedirecting()
                 ->withBody($body, 'application/json')
                 ->post($url);
         } catch (\Throwable $e) {

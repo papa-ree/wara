@@ -192,6 +192,39 @@ describe('kontrak endpoint webhook', function () {
             ->toThrow(WaraException::class, 'URL webhook');
     });
 
+    it('menolak alamat internal di production', function (string $url) {
+        app()->detectEnvironment(fn () => 'production');
+
+        expect(fn () => makeEndpointFanOutTest(['url' => $url])->assertUrlAllowed())
+            ->toThrow(WaraException::class);
+    })->with([
+        'http://localhost:8080/webhook',
+        'https://localhost/webhook',
+        'https://127.0.0.1/webhook',
+        'https://10.0.0.5/webhook',
+        'https://192.168.1.10/webhook',
+        'https://169.254.1.1/webhook',
+        'https://[::1]/webhook',
+        'https://[fd00::1]/webhook',
+        'https://[::ffff:10.0.0.5]/webhook',
+    ]);
+
+    it('menerima alamat publik di production', function () {
+        app()->detectEnvironment(fn () => 'production');
+
+        expect(makeEndpointFanOutTest(['url' => 'https://8.8.8.8/webhook'])->assertUrlAllowed())
+            ->toBe('https://8.8.8.8/webhook');
+    });
+
+    it('tidak mengikuti pengalihan dari consumer', function () {
+        Http::fake(['*' => Http::response('', 302, ['Location' => 'https://lain.test/webhook'])]);
+
+        expect(fn () => dispatchJob()->handle())->toThrow(RuntimeException::class);
+
+        Http::assertSentCount(1);
+        expect(WaraConsumerDelivery::query()->value('status'))->toBe('failed');
+    });
+
     it('endpoint disabled tidak divalidai strict', function () {
         // Endpoint yang belum dinyalakan boleh punya url/secret kosong -
         // itulah default-nya, dan memaksa semuanya sejak awal akan membuat

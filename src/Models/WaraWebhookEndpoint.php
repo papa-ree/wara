@@ -126,6 +126,8 @@ class WaraWebhookEndpoint extends Model
      * `http://` ke IP privat/loopback ditolak kecuali memang lokal. Itu mengurangi
      * risiko SSRF dari salah konfigurasi - endpoint diisi lewat UI admin, dan UI
      * admin bukan tempat yang layak ditanami URL bebas.
+     *
+     * Di production, semua alamat jaringan internal ditolak, termasuk localhost.
      */
     public function assertUrlAllowed(): string
     {
@@ -141,6 +143,13 @@ class WaraWebhookEndpoint extends Model
             throw WaraException::misconfigured(
                 'URL webhook',
                 'berbentuk URL absolut, contoh: https://contoh.go.id/webhook/wara'
+            );
+        }
+
+        if (app()->isProduction() && self::isInternalHost($parts['host'])) {
+            throw WaraException::misconfigured(
+                'URL webhook',
+                'memakai alamat publik (alamat jaringan internal ditolak di production)'
             );
         }
 
@@ -204,6 +213,33 @@ class WaraWebhookEndpoint extends Model
     public function isDeliverable(): bool
     {
         return $this->isActive() && $this->hasUsableSecret();
+    }
+
+    /**
+     * Host yang berupa, atau mengarah ke, alamat di luar internet publik.
+     *
+     * Nama yang tidak ditemukan DNS tidak dianggap internal: pengirimannya
+     * gagal sendiri dan akan dicoba lagi.
+     */
+    protected static function isInternalHost(string $host): bool
+    {
+        $host = trim($host, '[]');
+
+        // shortcut: DNS bisa berubah antara pengecekan ini dan pengiriman, kunci IP-nya bila client boleh mengisi URL sendiri.
+        $ips = filter_var($host, FILTER_VALIDATE_IP) !== false
+            ? [$host]
+            : array_merge(
+                gethostbynamel($host) ?: [],
+                array_column(@dns_get_record($host, DNS_AAAA) ?: [], 'ipv6'),
+            );
+
+        foreach ($ips as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) === false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

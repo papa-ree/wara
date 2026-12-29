@@ -264,7 +264,7 @@
                         placeholder="https://contoh.go.id/webhook/wara"
                         class="focus:!border-teal-500 focus:!ring-teal-500" />
                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                        {{ __('https wajib, kecuali localhost. http:// ke host lain ditolak sebagai perlindungan SSRF.') }}
+                        {{ __('Wajib https dan alamat publik. Alamat jaringan internal ditolak di production; localhost hanya untuk development.') }}
                     </p>
                     <x-core::input-error for="endpointUrl" class="mt-1" />
                 </div>
