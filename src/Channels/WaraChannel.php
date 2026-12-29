@@ -131,7 +131,6 @@ class WaraChannel
         // `$startedAt` di sini hanya dipakai untuk mengukur latensi kanal
         // pada log; event memakai pengukuran di `WaraManager`.
         Log::info('WaraChannel: notifikasi terkirim.', [
-            'destination' => $phone,
             'message_id' => $result->messageId,
             'latency_ms' => (int) round((microtime(true) - $startedAt) * 1000),
         ]);

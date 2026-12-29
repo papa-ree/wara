@@ -866,7 +866,8 @@ class WaraManager
             ]);
         } catch (\Throwable $e) {
             Log::warning('Gagal mencatat pesan keluar Wara ke wara_logs', [
-                'message' => $e->getMessage(),
+                // Pesan QueryException memuat nilai kolom: nomor dan isi pesan.
+                'message' => ($e->getPrevious() ?? $e)->getMessage(),
             ]);
         }
     }

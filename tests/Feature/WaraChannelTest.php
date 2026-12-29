@@ -21,7 +21,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
+use Illuminate\Support\Facades\Schema;
 
 uses(RefreshTestDatabaseSafely::class);
 
@@ -282,6 +284,28 @@ describe('pengiriman lewat channel (PRD §13.2, §13.6)', function () {
                 || str_contains(json_encode($body), '+628123456789');
         });
     });
+});
+
+describe('isi log aplikasi', function () {
+    it('tidak memuat nomor tujuan atau isi pesan', function (bool $tabelLogRusak) {
+        seedReadyDevice();
+
+        if ($tabelLogRusak) {
+            Schema::drop('wara_logs');
+        }
+
+        $logs = [];
+        Log::listen(function ($log) use (&$logs) {
+            $logs[] = $log->message.' '.json_encode($log->context);
+        });
+
+        NotificationFacade::route('wara', '628123456789')->notify(new WaraTestNotification('Kode 998877'));
+
+        expect(implode("\n", $logs))
+            ->toContain($tabelLogRusak ? 'Gagal mencatat pesan keluar' : 'notifikasi terkirim')
+            ->not->toContain('628123456789')
+            ->not->toContain('998877');
+    })->with(['pengiriman biasa' => false, 'pencatatan ke wara_logs gagal' => true]);
 });
 
 describe('client + purpose dari notification', function () {
